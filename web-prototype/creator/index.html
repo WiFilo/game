@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>WiFilo v2.5.0 · Baukasten</title>
-  <!-- WiFilo Build: v2.5.0 -->
+  <title>WiFilo v2.6.0 · Baukasten</title>
+  <!-- WiFilo Build: v2.6.0 -->
   <style>
     :root {
       --bg: #050714;
@@ -309,7 +309,7 @@
   <div class="tuner" id="tuner">
     <div class="tuner-header">
       <span>WiFilo Menü &amp; Physik</span>
-      <span class="version-tag" id="menuVersionBadge">v2.5.0</span>
+      <span class="version-tag" id="menuVersionBadge">v2.6.0</span>
     </div>
 
     <div class="section-box" id="secWorld">
@@ -1078,7 +1078,7 @@ function getBaked(cfg) {
 }
 function setTree(o, cfg) { o.tree = { cfg: { ...DEFAULT_TREE, ...cfg } }; o.h = o.h > .3 ? o.h : .8; o.w = o.h; o.darstellung = 'prozedural'; }
 // ===== UI: Editor, Vorschau, Render =====
-const VER = 'v2.5.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const VER = 'v2.6.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
 let w = 360, h = 640, dpr = 1, camX = 0, camY = 0, time = 0;
 const P = { worldHeightMul: 2, maxSpeed: .095, jumpVel: .2, jumpReach: .6, airCarry: .4, stretchMul: 2.5, fallGravityEarly: .22, fallGravityLate: 1.18, fallAccelDelay: 2, bgDim: .22, grade: .5, grain: .5, vignette: .5, fog: .3 };
 const GOFF = 90, gp = new Map(); const grif = { on: false, x: .5, y: .5, grab: null };
@@ -1130,6 +1130,20 @@ function loadUrl(url) { return new Promise(res => { const i = new Image(); i.onl
 // ---- Modus / Leisten ----
 const chip = (label, on, fn) => { const b = document.createElement('button'); b.className = 'pill' + (on ? ' active' : ''); b.textContent = label; b.onclick = fn; return b; };
 function setMode(m) { mode = m; grif.grab = null; tool = { k: 'sel' }; sel = null; stopRun(); document.querySelectorAll('.m').forEach(b => b.classList.toggle('active', b.dataset.m === m)); drawBar(); drawSheet(); if (m === 'prev') { revalidate(); drawSheet(); } }
+// ---- Größen-Griffe ----
+const r3 = v => Math.round(v * 1000) / 1000;
+function handles(el) { // Baum: R = gleichmäßig skalieren (Fuß bleibt), T = nur Höhe. Sonst: Ecke unten rechts, frei.
+  if (el.typ === 'baum') return [{ k: 'r', x: el.x + el.w / 2, y: el.y - FOOT * el.h }, { k: 't', x: el.x, y: el.y + el.h / 2 }];
+  return [{ k: 'br', x: el.x + el.w / 2, y: el.y - el.h / 2 }];
+}
+const handleAt = (el, cx, cy) => el && handles(el).find(h => Math.hypot(sx(h.x) - cx, sy(h.y) - cy) < 24);
+function resizeEl(el, k, hx, hy) {
+  if (k === 'br') { const l = el.x - el.w / 2, t = el.y + el.h / 2, w = Math.max(.02, hx - l), h = Math.max(.02, t - hy); el.w = r3(w); el.h = r3(h); el.x = r3(l + w / 2); el.y = r3(t - h / 2); }
+  else { const fy = el.y - FOOT * el.h;
+    if (k === 'r') { const w = Math.max(.1, 2 * (hx - el.x)), f = w / el.w; el.w = r3(w); el.h = r3(el.h * f); }
+    else el.h = r3(Math.max(.1, (hy - fy) / (.5 + FOOT)));
+    el.y = r3(fy + FOOT * el.h); }
+}
 function gBar(b) {
   $('gdock').innerHTML = ''; document.body.classList.remove('gd');
   b.append(chip('🖼 Bild', 0, () => $('file').click()));
@@ -1140,10 +1154,13 @@ function gBar(b) {
   d.append(chip(grif.grab ? '✋ Loslassen' : '✋ Greifen', !!grif.grab, () => { grif.grab ? gRelease() : gGrab(); drawBar(); }));
   [['◀', -1, 0], ['▶', 1, 0], ['▲', 0, 1], ['▼', 0, -1]].forEach(([t, dx, dy]) => d.append(chip(t, 0, () => { grif.x += dx * .005; grif.y += dy * .005; gApply(); persist(); revalidate(); })));
 }
-function gGrab() { const hh = hit({ x: grif.x, y: grif.y }); if (hh && hh.k !== 'edge') { grif.grab = hh; sel = hh; drawSheet(); } }
+function gGrab() { const se = sel && sel.k === 'el' && getObj(sel), hd = se && handles(se).find(h => Math.hypot(h.x - grif.x, h.y - grif.y) < .05); if (hd) { grif.grab = { k: 'handle', h: hd.k, id: se.id }; drawSheet(); return; }
+  const hh = hit({ x: grif.x, y: grif.y }); if (hh && hh.k !== 'edge') { grif.grab = hh; sel = hh; drawSheet(); } }
 function gRelease() { if (grif.grab) { grif.grab = null; snapHint = null; persist(); revalidate(); drawSheet(); } }
 function gApply() {
-  if (!grif.grab) return; const o = getObj(grif.grab); if (!o) { grif.grab = null; return; }
+  if (!grif.grab) return;
+  if (grif.grab.k === 'handle') { const o = M.els.find(e => e.id === grif.grab.id); if (o) resizeEl(o, grif.grab.h, grif.x, grif.y); return; }
+  const o = getObj(grif.grab); if (!o) { grif.grab = null; return; }
   const r = v => Math.round(v * 1000) / 1000; o.x = r(grif.x); o.y = r(grif.y); snapHint = null;
   if (snapOn && grif.grab.k === 'el') snapHint = snapEl(M, o, .05);
   else if (snapOn && grif.grab.k === 'node') { const sn = snapPt(M, o, .07); if (sn) { o.x = r(sn.x); o.y = r(sn.y); snapHint = sn; if ((o.typ === 'interakt' || o.typ === 'ziel') && !o.ref && T[sn.el.typ].k === 'Interaktion') o.ref = sn.el.id; } }
@@ -1320,6 +1337,7 @@ function render() {
   if (prev) { drawPlayer(); globalPass(); } else {
     drawPath();
     if (snapOn) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.75)'; M.els.forEach(e => anchorsOf(e).forEach(a => { const x = sx(a.x), y = sy(a.y); ctx.beginPath(); ctx.moveTo(x, y - 3.5); ctx.lineTo(x + 3.5, y); ctx.lineTo(x, y + 3.5); ctx.lineTo(x - 3.5, y); ctx.fill(); })); if (snapHint) { ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx(snapHint.x), sy(snapHint.y), 9, 0, 7); ctx.stroke(); } ctx.restore(); }
+    if (tool.k === 'sel' && sel && sel.k === 'el') { const se = getObj(sel); if (se) handles(se).forEach(hd => { ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.fillRect(sx(hd.x) - 7, sy(hd.y) - 7, 14, 14); ctx.strokeRect(sx(hd.x) - 7, sy(hd.y) - 7, 14, 14); ctx.restore(); }); }
     if (grif.on) { const x = sx(grif.x), y = sy(grif.y); ctx.save(); ctx.strokeStyle = grif.grab ? '#4ade80' : '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.moveTo(x - 26, y); ctx.lineTo(x - 5, y); ctx.moveTo(x + 5, y); ctx.lineTo(x + 26, y); ctx.moveTo(x, y - 26); ctx.lineTo(x, y - 5); ctx.moveTo(x, y + 5); ctx.lineTo(x, y + 26); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif'; ctx.fillText(grif.x.toFixed(3) + ' / ' + grif.y.toFixed(3), x + 16, y - 14); ctx.restore(); }
   }
 }
@@ -1337,11 +1355,13 @@ const getObj = s => s && (s.k === 'el' ? M.els : s.k === 'node' ? M.nodes : M.ed
 let ptr = null;
 cv.addEventListener('pointerdown', e => { if (mode === 'prev') return; cv.setPointerCapture(e.pointerId);
   if (sheetOpen) { sheetOpen = false; drawSheet(); }
-  if (grif.on) { gp.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (gp.size === 1) { grif.x = ux(e.clientX); grif.y = uy(e.clientY - GOFF); gApply(); } return; } const p = { x: ux(e.clientX), y: uy(e.clientY) }, hh = hit(p); ptr = { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, drag: tool.k === 'sel' && hh && hh.k !== 'edge' ? hh : null, p }; if (ptr.drag) { const o = getObj(ptr.drag); ptr.o0 = { x: o.x, y: o.y }; if (!sel || sel.id !== hh.id) { sel = hh; drawSheet(); } } });
+  if (grif.on) { gp.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (gp.size === 1) { grif.x = ux(e.clientX); grif.y = uy(e.clientY - GOFF); gApply(); } return; } const p = { x: ux(e.clientX), y: uy(e.clientY) }, hh = hit(p); const rh = tool.k === 'sel' && sel && sel.k === 'el' ? handleAt(getObj(sel), e.clientX, e.clientY) : null;
+  ptr = { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, drag: !rh && tool.k === 'sel' && hh && hh.k !== 'edge' ? hh : null, p, rs: rh ? { h: rh.k, x0: rh.x, y0: rh.y } : null }; if (ptr.drag) { const o = getObj(ptr.drag); ptr.o0 = { x: o.x, y: o.y }; if (!sel || sel.id !== hh.id) { sel = hh; drawSheet(); } } });
 cv.addEventListener('pointermove', e => {
   if (grif.on && gp.has(e.pointerId)) { const o = gp.get(e.pointerId), dx = e.clientX - o.x, dy = e.clientY - o.y; gp.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (gp.size >= 2) { camX -= dx / gp.size; camY -= dy / gp.size; clampCam(); } else { grif.x = ux(e.clientX); grif.y = uy(e.clientY - GOFF); gApply(); } return; }
   if (!ptr) return; if (!ptr.moved && Math.hypot(e.clientX - ptr.x0, e.clientY - ptr.y0) < 6) return; ptr.moved = true;
-  if (ptr.drag) {
+  if (ptr.rs) { const o = getObj(sel); if (o) resizeEl(o, ptr.rs.h, ptr.rs.x0 + ux(e.clientX) - ptr.p.x, ptr.rs.y0 + uy(e.clientY) - ptr.p.y); }
+  else if (ptr.drag) {
     const o = getObj(ptr.drag), r = v => Math.round(v * 100) / 100; o.x = r(ptr.o0.x + ux(e.clientX) - ptr.p.x); o.y = r(ptr.o0.y + uy(e.clientY) - ptr.p.y); snapHint = null;
     if (snapOn && ptr.drag.k === 'el') snapHint = snapEl(M, o, .05);
     else if (snapOn && ptr.drag.k === 'node') { const sn = snapPt(M, o, .07); if (sn) { o.x = r(sn.x); o.y = r(sn.y); snapHint = sn; if ((o.typ === 'interakt' || o.typ === 'ziel') && !o.ref && T[sn.el.typ].k === 'Interaktion') o.ref = sn.el.id; } }
@@ -1352,7 +1372,8 @@ const gEnd = e => { if (gp.delete(e.pointerId)) { if (!gp.size && grif.grab) { p
 cv.addEventListener('pointercancel', gEnd);
 cv.addEventListener('pointerup', e => {
   if (grif.on && gEnd(e)) return;
-  if (!ptr) return; const q = ptr; ptr = null; if (q.moved) { snapHint = null; if (q.drag) { persist(); revalidate(); drawSheet(); } return; }
+  if (!ptr) return; const q = ptr; ptr = null; if (q.rs && !q.moved) return;
+  if (q.moved) { snapHint = null; if (q.drag || q.rs) { persist(); revalidate(); drawSheet(); } return; }
   tapAt(q.p);
 });
 function tapAt(p) {
