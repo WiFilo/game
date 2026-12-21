@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>WiFilo v2.5.0 · Baukasten</title>
-  <!-- WiFilo Build: v2.4.0 -->
+  <!-- WiFilo Build: v2.5.0 -->
   <style>
     :root {
       --bg: #050714;
@@ -309,7 +309,7 @@
   <div class="tuner" id="tuner">
     <div class="tuner-header">
       <span>WiFilo Menü &amp; Physik</span>
-      <span class="version-tag" id="menuVersionBadge">v2.4.0</span>
+      <span class="version-tag" id="menuVersionBadge">v2.5.0</span>
     </div>
 
     <div class="section-box" id="secWorld">
@@ -489,7 +489,8 @@ const T = {
   tor: { k: 'Interaktion', w: .14, h: .24, col: '#fff', dar: 'zustand', pr: { ...INTER, erfolgEvent: ['keins', 'Kammerwechsel'] } },
   gegner: { k: 'Gefahr', w: .3, h: .06, col: '#ff4d6d', dar: 'prozedural', pr: { gegnerTyp: ['motte', 'falter', 'waechter'], speed: .1, vision: .12, reaktion: ['still', 'schleich', 'licht'], aktivAb: 'ref', alarmFolge: ['reset', 'warnung'] } },
   lichtkegel: { k: 'Gefahr', w: .1, h: .3, col: '#fde68a', dar: 'prozedural', pr: { halbwinkel: 20, schwenkAmp: 15, schwenkSpeed: 1, getarntSicher: true } },
-  checkpoint: { k: 'Logik', w: .06, h: .06, col: '#4ade80', dar: 'unsichtbar', pr: { radius: .1 } }
+  checkpoint: { k: 'Logik', w: .06, h: .06, col: '#4ade80', dar: 'unsichtbar', pr: { radius: .1 } },
+  baum: { k: 'Deko', w: .8, h: .8, col: '#86efac', dar: 'prozedural', pr: {} }
 };
 const DARS = ['unsichtbar', 'zustand', 'sprite', 'prozedural', 'animation'];
 const NTYP = ['start', 'weg', 'interakt', 'checkpoint', 'ziel'];
@@ -586,7 +587,7 @@ function demoModel() {
 }
 
 // ===== Ankerpunkte & Snapping =====
-const ANCH = { plattform: [['oL', -.5, .5, 1], ['oM', 0, .5, 1], ['oR', .5, .5, 1]], luecke: [['kL', -.5, .5, 1], ['kR', .5, .5, 1]], leiter: [['oben', 0, .5, 1], ['unten', 0, -.5, 1]], laterne: [['haken', 0, .5, 0], ['fuss', 0, -.5, 1]], tor: [['tuer', 0, -.5, 1]], gegner: [['patL', -.5, 0, 0], ['patR', .5, 0, 0]], lichtkegel: [['spitze', 0, .5, 0]], ankerhaken: [['m', 0, 0, 0]], wurzelanker: [['fuss', 0, -.5, 1]], nadelanker: [['m', 0, 0, 0]], checkpoint: [['m', 0, -.5, 1]] };
+const ANCH = { plattform: [['oL', -.5, .5, 1], ['oM', 0, .5, 1], ['oR', .5, .5, 1]], luecke: [['kL', -.5, .5, 1], ['kR', .5, .5, 1]], leiter: [['oben', 0, .5, 1], ['unten', 0, -.5, 1]], laterne: [['haken', 0, .5, 0], ['fuss', 0, -.5, 1]], tor: [['tuer', 0, -.5, 1]], gegner: [['patL', -.5, 0, 0], ['patR', .5, 0, 0]], lichtkegel: [['spitze', 0, .5, 0]], ankerhaken: [['m', 0, 0, 0]], wurzelanker: [['fuss', 0, -.5, 1]], nadelanker: [['m', 0, 0, 0]], checkpoint: [['m', 0, -.5, 1]], baum: [['fuss', 0, -.4605, 1]] };
 const anchorsOf = el => (ANCH[el.typ] || []).map(([n, rx, ry, l]) => ({ n, el, x: el.x + rx * el.w, y: el.y + ry * el.h, lift: l }));
 function snapPt(M, p, r) {
   let b = null, bd = r; M.els.forEach(el => anchorsOf(el).forEach(a => { const d = Math.hypot(a.x - p.x, a.y + (a.lift ? .028 : 0) - p.y); if (d < bd) { bd = d; b = a; } }));
@@ -821,8 +822,263 @@ function snapEl(M, el, r) {
       }
 const MOTH_DEFAULT = { name: 'Schattenmotte (K1)', wingSpan: 118, bodyLength: 54, antennaLength: 34, wingShape: 'round', wingColor: '#1e293b', accentColor: '#94a3b8', eyeColor: '#fde68a', glowStrength: 18, flapSpeed: 1, hoverMode: 'gentle', pattern: 'eyes' };
 let config = MOTH_DEFAULT; // vom Motten-Baukasten übernommen (Augenfarbe im Flügelmuster)
+// ===== Baum-Zeichnung (aus dem Baum-Baukasten, statisch gebacken) =====
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function drawTree(ctx, x, baseY, cfg, t = 0) {
+        const c = Object.assign({
+          seed: 2048,
+          trunkHeight: 1.0,
+          trunkThickness: 1.0,
+          branching: 0.72,
+          crownDensity: 0.76,
+          moss: 0.55,
+          wind: 0.38,
+          rimLight: 0.72,
+          fogDepth: 0.62,
+          crownStyle: 'leaf',
+          lanternHook: true,
+          showMoss: true,
+          showWind: true,
+          showFog: true,
+          showGrid: false,
+          gust: 0
+        }, cfg || {});
+
+        const rng = mulberry32(c.seed);
+        const hScale = c.trunkHeight;
+        const tScale = c.trunkThickness;
+        const trunkLen = Math.min(ctx.canvas.clientHeight || 540, 620) * 0.44 * hScale;
+        const baseW = 34 * tScale;
+
+        const windPhase = c.showWind ? Math.sin(t * (0.9 + c.wind * 1.4)) * (0.016 + c.wind * 0.045) + c.gust * 0.06 : 0;
+
+        ctx.save();
+
+        // Gedämpftes Amber-Rim-Light von rechts (wie eine entfernte Laterne)
+        if (c.rimLight > 0.02) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const rimGrad = ctx.createRadialGradient(x + trunkLen * 0.72, baseY - trunkLen * 0.85, 8, x + trunkLen * 0.55, baseY - trunkLen * 0.75, trunkLen * 1.25);
+          rimGrad.addColorStop(0, `rgba(222, 166, 92, ${(0.22 * c.rimLight).toFixed(3)})`);
+          rimGrad.addColorStop(0.5, `rgba(184, 128, 66, ${(0.07 * c.rimLight).toFixed(3)})`);
+          rimGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = rimGrad;
+          ctx.beginPath();
+          ctx.arc(x + trunkLen * 0.55, baseY - trunkLen * 0.75, trunkLen * 1.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Wurzelausläufer (weiche Flächen)
+        const rootCount = 4;
+        for (let r = 0; r < rootCount; r++) {
+          const side = r % 2 === 0 ? -1 : 1;
+          const spread = (18 + rng() * 34) * tScale * (r < 2 ? 1.25 : 0.8);
+          const rGrad = ctx.createLinearGradient(x, baseY - 12, x + side * spread, baseY + 12);
+          rGrad.addColorStop(0, '#182128');
+          rGrad.addColorStop(1, 'rgba(14, 20, 26, 0.08)');
+          ctx.fillStyle = rGrad;
+          ctx.beginPath();
+          ctx.moveTo(x + side * baseW * 0.25, baseY - trunkLen * 0.14);
+          ctx.quadraticCurveTo(x + side * spread * 0.65, baseY - 4, x + side * spread, baseY + 12);
+          ctx.lineTo(x + side * spread * 0.45, baseY + 14);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Rekursive Äste sammeln für Krone, Moos & Rim-Light
+        const branchTips = [];
+        const drawBranch = (bx, by, len, angle, thickness, depth) => {
+          const sway = windPhase * (1 + (4 - depth) * 0.45);
+          const ang = angle + sway;
+          const ex = bx + Math.cos(ang) * len;
+          const ey = by + Math.sin(ang) * len;
+          const ctrlX = (bx + ex) * 0.5 + (rng() - 0.5) * thickness * 1.2;
+          const ctrlY = (by + ey) * 0.5 - thickness * 0.4;
+
+          const grad = ctx.createLinearGradient(bx, by, ex, ey);
+          grad.addColorStop(0, depth === 0 ? '#11181f' : '#18222b');
+          grad.addColorStop(1, '#23303b');
+
+          ctx.strokeStyle = grad;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = thickness;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, ex, ey);
+          ctx.stroke();
+
+          // Gedämpftes Amber-Rim-Light an der rechten Kante
+          if (c.rimLight > 0.05 && depth <= 2) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(226, 170, 96, ${(0.18 * c.rimLight / (depth + 1)).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.2, thickness * 0.24);
+            ctx.beginPath();
+            ctx.moveTo(bx + thickness * 0.26, by);
+            ctx.quadraticCurveTo(ctrlX + thickness * 0.26, ctrlY, ex + thickness * 0.26, ey);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (depth >= 2 && c.showMoss && c.moss > 0.05) {
+            const vineCount = Math.round(c.moss * 3);
+            for (let v = 0; v < vineCount; v++) {
+              const vx = ex + (rng() - 0.5) * thickness * 1.6;
+              const vLen = (18 + rng() * 52) * c.moss;
+              const vSway = Math.sin(t * 1.5 + ex * 0.04 + v) * (6 + c.wind * 18 + c.gust * 26);
+              ctx.strokeStyle = `rgba(82, 112, 104, ${(0.22 + c.moss * 0.36).toFixed(2)})`;
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(vx, ey);
+              ctx.quadraticCurveTo(vx + vSway * 0.5, ey + vLen * 0.55, vx + vSway, ey + vLen);
+              ctx.stroke();
+            }
+          }
+
+          if (depth === 0) {
+            // Rindenlinien & Risse am Hauptstamm
+            const cracks = Math.round(4 + c.branching * 5);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(8, 12, 16, 0.55)';
+            ctx.lineWidth = 1.3;
+            for (let k = 0; k < cracks; k++) {
+              const cx0 = bx + (rng() - 0.5) * thickness * 0.62;
+              const cy0 = by - len * (0.1 + rng() * 0.72);
+              ctx.beginPath();
+              ctx.moveTo(cx0, cy0);
+              ctx.lineTo(cx0 + (rng() - 0.5) * 8, cy0 - len * (0.08 + rng() * 0.14));
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          if (depth >= 3 || len < 14) {
+            branchTips.push({ x: ex, y: ey, r: Math.max(14, thickness * 2.4) });
+            return;
+          }
+
+          const subCount = c.branching > 0.45 ? 2 : 1;
+          for (let s = 0; s < subCount; s++) {
+            const dir = s === 0 ? -1 : 1;
+            const spread = (0.34 + rng() * 0.34) * (0.55 + c.branching * 0.65);
+            drawBranch(ex, ey, len * (0.66 + rng() * 0.14), ang + dir * spread, Math.max(2.6, thickness * 0.64), depth + 1);
+          }
+        };
+
+        const topX = x + Math.sin(windPhase) * trunkLen * 0.22;
+        const topY = baseY - trunkLen;
+        drawBranch(x, baseY + 6, trunkLen, -Math.PI * 0.5 + windPhase * 0.5, baseW, 0);
+
+        // Optionaler Laternenhaken / Astbogen rechts
+        if (c.lanternHook) {
+          const hookX = x + baseW * 1.9 + windPhase * 38;
+          const hookY = baseY - trunkLen * 0.72;
+          ctx.strokeStyle = '#25313c';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.moveTo(x + baseW * 0.25, hookY - 14);
+          ctx.quadraticCurveTo(hookX * 0.96, hookY - 26, hookX, hookY);
+          ctx.stroke();
+
+          // Kleiner glimmender Haken-Akzent
+          ctx.fillStyle = `rgba(222, 166, 92, ${(0.35 + c.rimLight * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(hookX, hookY + 12, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Kronen-Cluster (Laubwolken oder Nadel-Schichten)
+        if (c.crownDensity > 0.04) {
+          const clusters = Math.max(4, Math.round(branchTips.length * (0.7 + c.crownDensity * 1.4)));
+          for (let i = 0; i < clusters; i++) {
+            const tip = branchTips[i % Math.max(1, branchTips.length)] || { x: topX, y: topY, r: 28 };
+            const ox = tip.x + (rng() - 0.5) * 58 * c.crownDensity + windPhase * 65;
+            const oy = tip.y + (rng() - 0.5) * 44 * c.crownDensity;
+            const rx = (c.crownStyle === 'pine' ? 36 : 34 + rng() * 26) * (0.45 + c.crownDensity * 0.85);
+            const ry = (c.crownStyle === 'pine' ? 14 : 20 + rng() * 14) * (0.45 + c.crownDensity * 0.75);
+
+            const cGrad = ctx.createRadialGradient(ox, oy, 2, ox, oy, Math.max(rx, ry));
+            const alpha = Math.min(0.88, 0.25 + c.crownDensity * 0.55);
+            cGrad.addColorStop(0, `rgba(24, 35, 44, ${alpha.toFixed(2)})`);
+            cGrad.addColorStop(0.65, `rgba(33, 47, 56, ${(alpha * 0.52).toFixed(2)})`);
+            cGrad.addColorStop(1, 'rgba(20, 30, 38, 0)');
+            ctx.fillStyle = cGrad;
+            ctx.beginPath();
+            ctx.ellipse(ox, oy, rx, ry, c.crownStyle === 'pine' ? 0.08 : 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (c.rimLight > 0.08 && ox > x - 10) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.strokeStyle = `rgba(220, 166, 94, ${(0.14 * c.rimLight * c.crownDensity).toFixed(3)})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(ox + rx * 0.22, oy, Math.max(8, ry * 0.7), -1.1, 0.9);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+
+        // Nebel vor dem unteren Stamm
+        if (c.showFog) {
+          const frontFog = ctx.createLinearGradient(x - 160, baseY - 38, x + 160, baseY + 26);
+          const a = (0.12 + c.fogDepth * 0.26).toFixed(3);
+          frontFog.addColorStop(0, 'rgba(128, 152, 166, 0)');
+          frontFog.addColorStop(0.5, `rgba(128, 152, 166, ${a})`);
+          frontFog.addColorStop(1, 'rgba(128, 152, 166, 0)');
+          ctx.fillStyle = frontFog;
+          ctx.fillRect(x - 180, baseY - 42, 360, 74);
+        }
+
+        // Boden-Raster / Anker (optional)
+        if (c.showGrid) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(142, 184, 204, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          for (let gx = 40; gx < ctx.canvas.clientWidth; gx += 64) {
+            ctx.beginPath();
+            ctx.moveTo(gx, baseY - 160);
+            ctx.lineTo(gx, baseY + 40);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(0, baseY);
+          ctx.lineTo(ctx.canvas.clientWidth, baseY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#e3b46c';
+          ctx.beginPath();
+          ctx.arc(x, baseY, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+const TW = 760, TH = 760, FOOT = .4605; // Backfläche und Fußpunkt (relativ zur Mitte, nach unten)
+const DEFAULT_TREE = { seed: 2048, crownStyle: 'leaf', lanternHook: true, trunkHeight: 1, trunkThickness: 1.05, branching: .74, crownDensity: .8, moss: .56, wind: .36, rimLight: .74 };
+const baked = new Map(); let bakeN = 0;
+function getBaked(cfg) {
+  const k = JSON.stringify(cfg); let c = baked.get(k);
+  if (!c && bakeN < 1) { bakeN++; try { c = document.createElement('canvas'); c.width = TW; c.height = TH; drawTree(c.getContext('2d'), TW / 2, TH - 30, cfg, 0); baked.set(k, c); } catch (e) { c = null; } }
+  return c;
+}
+function setTree(o, cfg) { o.tree = { cfg: { ...DEFAULT_TREE, ...cfg } }; o.h = o.h > .3 ? o.h : .8; o.w = o.h; o.darstellung = 'prozedural'; }
 // ===== UI: Editor, Vorschau, Render =====
-const VER = 'v2.4.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const VER = 'v2.5.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
 let w = 360, h = 640, dpr = 1, camX = 0, camY = 0, time = 0;
 const P = { worldHeightMul: 2, maxSpeed: .095, jumpVel: .2, jumpReach: .6, airCarry: .4, stretchMul: 2.5, fallGravityEarly: .22, fallGravityLate: 1.18, fallAccelDelay: 2, bgDim: .22, grade: .5, grain: .5, vignette: .5, fog: .3 };
 const GOFF = 90, gp = new Map(); const grif = { on: false, x: .5, y: .5, grab: null };
@@ -920,7 +1176,7 @@ function drawSheet() {
   const refs = ['', ...M.els.map(e => e.id)], F = [];
   const num = (k, st) => F.push([k, k, 'n', st || .01]), selc = (k, opts, lab) => F.push([k, lab || k, 's', opts]), chk = k => F.push([k, k, 'c']);
   if (sel.k === 'el') {
-    num('x'); num('y'); num('w'); num('h'); selc('darstellung', DARS);
+    num('x'); num('y'); num('w'); num('h'); num('layer', 1); selc('darstellung', DARS);
     if (o.anim) num('anim.sk', .05);
     if (o.sprite) { num('sprite.ax', .05); num('sprite.ay', .05); num('sprite.sk', .05); }
     const d = T[o.typ].pr; for (const k in d) { const v = d[k]; if (Array.isArray(v)) selc('pr.' + k, v, k); else if (v === 'ref') selc('pr.' + k, refs, k); else if (typeof v === 'boolean') chk('pr.' + k); else num('pr.' + k); }
@@ -940,6 +1196,19 @@ function drawSheet() {
     if (sel.k === 'el') M.els = M.els.filter(e => e !== o); else if (sel.k === 'node') { M.nodes = M.nodes.filter(e => e !== o); M.edges = M.edges.filter(e => e.von !== o.id && e.nach !== o.id); } else M.edges = M.edges.filter(e => e !== o);
     sel = null; persist(); revalidate(); drawSheet();
   }); ab.append(del);
+  if (sel.k === 'el' && o.typ === 'baum') {
+    ab.append(chip(o.tree ? 'Baum ersetzen' : 'Baum einfügen', 0, async () => {
+      let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
+      if (!t || t.indexOf('trunkHeight') < 0) t = prompt('Baum-JSON einfügen (im Baum-Baukasten: JSON kopieren)') || '';
+      try { const j = JSON.parse(t), c = j.cfg || j; if (!(c.trunkHeight > 0)) throw 0; setTree(o, c); persist(); drawSheet(); } catch (e) { if (t) $('sheet').insertAdjacentText('afterbegin', 'Kein gültiges Baum-JSON. '); }
+    }));
+    if (!o.tree) ab.append(chip('Standard-Baum', 0, () => { setTree(o, DEFAULT_TREE); persist(); drawSheet(); }));
+    else {
+      ab.append(chip('🎲 Variante', 0, () => { o.tree.cfg = { ...o.tree.cfg, seed: Math.floor(Math.random() * 99999) }; persist(); }));
+      const sc = f => () => { const ft = o.y - FOOT * o.h; o.h = +(o.h * f).toFixed(3); o.w = +(o.w * f).toFixed(3); o.y = +(ft + FOOT * o.h).toFixed(3); persist(); drawSheet(); };
+      ab.append(chip('＋ Größe', 0, sc(1.1)), chip('－ Größe', 0, sc(1 / 1.1)));
+    }
+  }
   if (sel.k === 'el' && o.typ === 'gegner') {
     ab.append(chip(o.anim ? 'Motte ersetzen' : 'Motte einfügen', 0, async () => {
       let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
@@ -985,6 +1254,7 @@ function soft(el, a) {
 }
 function drawEl(el, prev, act) {
   const x = sx(el.x), y = sy(el.y), ww = el.w * S(), hh = el.h * S(), on = act.has(el.id), pulse = .75 + .25 * Math.sin(time * 4);
+  if (el.typ === 'baum' && el.tree && (!prev || el.darstellung !== 'unsichtbar')) { const bk = getBaked(el.tree.cfg); if (bk) { ctx.save(); ctx.globalAlpha = prev ? 1 : .92; ctx.drawImage(bk, x - ww / 2, y - hh / 2, ww, hh); ctx.restore(); } if (prev) return; }
   const im = spr[el.id];
   if (im && el.sprite && (!prev || el.darstellung === 'sprite')) { const W = el.w * S() * (el.sprite.sk || 1), Hs = W * im.naturalHeight / im.naturalWidth; ctx.save(); ctx.globalAlpha = prev ? 1 : .85; ctx.drawImage(im, x - el.sprite.ax * W, y - el.sprite.ay * Hs, W, Hs); ctx.restore(); if (prev) return; }
   if (el.anim && el.anim.cfg && (!prev || el.darstellung === 'animation')) {
@@ -1045,7 +1315,7 @@ function render() {
   tiles.forEach(t => { const dW = Hh * t.ar; if (x - camX + dW > 0 && x - camX < w) ctx.drawImage(t.img, x - camX, -camY, dW, Hh); x += dW; });
   ctx.fillStyle = `rgba(4,6,16,${P.bgDim})`; ctx.fillRect(-camX, -camY, WW() * S(), Hh);
   const prev = mode === 'prev', act = prev ? curAct() : new Set();
-  M.els.forEach(e => drawEl(e, prev, act));
+  bakeN = 0; M.els.slice().sort((a, b) => (a.layer || 1) - (b.layer || 1)).forEach(e => drawEl(e, prev, act));
   if (!tiles.length) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🖼 Bild laden, um zu starten', w / 2, h / 2); ctx.textAlign = 'start'; }
   if (prev) { drawPlayer(); globalPass(); } else {
     drawPath();
@@ -1060,7 +1330,7 @@ function hit(p) {
   if (mode === 'path') {
     const n = M.nodes.find(n => dist(n, p) < .04); if (n) return { k: 'node', id: n.id };
     const e = M.edges.find(e => { const a = M.nodes.find(n => n.id === e.von), b = M.nodes.find(n => n.id === e.nach); return a && b && dseg(p, a, b) < .03; }); if (e) return { k: 'edge', id: e.id };
-  } else for (let i = M.els.length - 1; i >= 0; i--) { const e = M.els[i]; if (Math.abs(p.x - e.x) <= Math.max(e.w, .05) / 2 && Math.abs(p.y - e.y) <= Math.max(e.h, .05) / 2) return { k: 'el', id: e.id }; }
+  } else for (let i = M.els.length - 1; i >= 0; i--) { const e = M.els[i]; if (e.typ === 'baum') { const fy = e.y - FOOT * e.h; if (Math.abs(p.x - e.x) <= e.w * .12 && p.y >= fy - .03 && p.y <= fy + e.h * .55) return { k: 'el', id: e.id }; continue; } if (Math.abs(p.x - e.x) <= Math.max(e.w, .05) / 2 && Math.abs(p.y - e.y) <= Math.max(e.h, .05) / 2) return { k: 'el', id: e.id }; }
   return null;
 }
 const getObj = s => s && (s.k === 'el' ? M.els : s.k === 'node' ? M.nodes : M.edges).find(o => o.id === s.id);
@@ -1088,7 +1358,7 @@ cv.addEventListener('pointerup', e => {
 function tapAt(p) {
   sheetOpen = false;
   const r = v => Math.round(v * 100) / 100, hh = hit(p);
-  if (tool.k === 'place') { const o = mkEl(M, tool.t, r(p.x), r(p.y)); if (snapOn) snapEl(M, o, .05); M.els.push(o); sel = { k: 'el', id: o.id }; tool = { k: 'sel' }; drawBar(); }
+  if (tool.k === 'place') { const o = mkEl(M, tool.t, r(p.x), r(p.y)); if (o.typ === 'baum') { setTree(o, DEFAULT_TREE); o.y = r(o.y + FOOT * o.h); } if (snapOn) snapEl(M, o, .05); M.els.push(o); sel = { k: 'el', id: o.id }; tool = { k: 'sel' }; drawBar(); }
   else if (tool.k === 'node') { const sn = snapOn && snapPt(M, p, .07), near = sn && T[sn.el.typ].k === 'Interaktion' ? sn.el : M.els.filter(x => x.pr.radius && dist(x, p) < .15).sort((a, b) => dist(a, p) - dist(b, p))[0]; const o = mkNode(M, tool.t, r(sn ? sn.x : p.x), r(sn ? sn.y : p.y), (tool.t === 'interakt' || tool.t === 'ziel') && near ? near.id : ''); M.nodes.push(o); sel = { k: 'node', id: o.id }; tool = { k: 'sel' }; drawBar(); }
   else if (tool.k === 'edge') { if (hh && hh.k === 'node') { if (!tool.from) { tool.from = hh.id; } else if (tool.from !== hh.id) { const o = mkEdge(M, M.nodes.find(n => n.id === tool.from), M.nodes.find(n => n.id === hh.id)); M.edges.push(o); sel = { k: 'edge', id: o.id }; tool = { k: 'sel' }; drawBar(); } } }
   else sel = hh;
