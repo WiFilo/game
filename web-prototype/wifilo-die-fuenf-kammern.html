@@ -510,7 +510,7 @@ function saveProgress(){
   if (stEl) stEl.textContent = `Freigeschaltet: K${gProgress.unlocked + 1} · Fehlversuche: ${gProgress.deaths}`;
 }
 
-const GRAVITY = 1900, SPEED_NORMAL = 250, SPEED_STEALTH = 135, JUMP_VEL = -640;
+const GRAVITY = 1650, SPEED_NORMAL = 285, SPEED_STEALTH = 150, JUMP_VEL = -680;
 
 const P = {
   x: 0, y: 0, vx: 0, vy: 0, r: 18,
@@ -639,13 +639,18 @@ function physicsStep(dt, platforms, ladders){
     P.onLadder = false;
     const spd = getarnt ? SPEED_STEALTH : SPEED_NORMAL;
     const dir = (input.right?1:0) - (input.left?1:0);
-    P.vx = dir * spd;
     if (dir !== 0) P.facing = dir;
+
+    const targetVx = dir * spd;
+    const accel = P.onGround ? 1 : Math.min(1, dt * 7.5);
+    P.vx += (targetVx - P.vx) * accel;
+
     P.vy += GRAVITY * dt;
     if (P.onGround) gCoyoteTimer = 0.11;
     else gCoyoteTimer = Math.max(0, gCoyoteTimer - dt);
     if (input.jump && (P.onGround || gCoyoteTimer > 0) && !P._jumpLock){
       P.vy = JUMP_VEL;
+      if (dir !== 0) P.vx = dir * Math.max(Math.abs(P.vx), spd * 1.08);
       P.onGround = false;
       gCoyoteTimer = 0;
       P.onPlat = null;
@@ -3165,12 +3170,6 @@ requestAnimationFrame(frame);
 </script>
 </body>
 </html>
-
-document.getElementById('levelSelect').addEventListener('change', e => {
-  const idx = Number(e.target.value);
-  if (idx <= gProgress.unlocked){
-    SFX.reset();
-    gWin = false;
     gTransition.active = false;
     loadLevel(idx);
   } else {
