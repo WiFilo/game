@@ -617,6 +617,16 @@ function physicsStep(dt, platforms, ladders){
       P.onLadder = false;
       P._jumpLock = true;
       jumpQueued = 0;
+      for (let i = 0; i < 8; i++){
+        spawnParticle(P.x + (Math.random() - 0.5) * 16, P.y + P.r, {
+          r: 1.4 + Math.random() * 2.0,
+          vx: (Math.random() - 0.5) * 75 - P.vx * 0.15,
+          vy: -15 - Math.random() * 45,
+          life: 0.45 + Math.random() * 0.25,
+          a: 0.42,
+          color: getarnt ? '140, 175, 205' : '225, 215, 195'
+        });
+      }
       SFX.jump();
     }
 
@@ -682,6 +692,17 @@ function physicsStep(dt, platforms, ladders){
             P.y = plat.y - P.r;
             if (!wasGround && P.vy > 250){
               P.squash = 0.3;
+              const pwr = Math.min(1.4, P.vy / 480);
+              for (let i = 0; i < Math.round(7 + pwr * 7); i++){
+                spawnParticle(P.x + (Math.random() - 0.5) * 20, plat.y, {
+                  r: 1.5 + Math.random() * 2.4,
+                  vx: (Math.random() - 0.5) * 110 * pwr,
+                  vy: -20 - Math.random() * 65 * pwr,
+                  life: 0.5 + Math.random() * 0.3,
+                  a: 0.48,
+                  color: getarnt ? '130, 165, 195' : '210, 200, 185'
+                });
+              }
               SFX.land(P.vy / 600);
             }
             P.vy = 0;
@@ -1480,18 +1501,41 @@ const LEVEL_K2 = {
         ctx.stroke();
         continue;
       }
-      const grad = ctx.createLinearGradient(0, p.y, 0, p.y + Math.min(p.h, 140));
+      const isBridge = p.id === 'bridge' && p.solid !== false;
+      const stress = isBridge ? st.bridgeStress : 0;
+      const by = isBridge && stress > 0.02
+        ? p.y + Math.sin(gTime * (28 + stress * 35)) * (1.2 + stress * 3.2)
+        : p.y;
+      const grad = ctx.createLinearGradient(0, by, 0, by + Math.min(p.h, 140));
       if (p.id === 'underground'){
         grad.addColorStop(0, '#141e17');
         grad.addColorStop(1, '#050906');
+      } else if (isBridge){
+        grad.addColorStop(0, stress > 0.5 ? '#2c1e14' : '#1b1a14');
+        grad.addColorStop(1, '#070604');
       } else {
         grad.addColorStop(0, '#0f1a14');
         grad.addColorStop(1, '#040906');
       }
       ctx.fillStyle = grad;
-      ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = 'rgba(90,135,95,0.32)';
-      ctx.fillRect(p.x, p.y, p.w, 3);
+      ctx.fillRect(p.x, by, p.w, p.h);
+      ctx.fillStyle = isBridge && stress > 0.25
+        ? `rgba(220, 120, 80, ${(0.28 + stress * 0.55).toFixed(3)})`
+        : 'rgba(90,135,95,0.32)';
+      ctx.fillRect(p.x, by, p.w, 3);
+      if (isBridge && stress > 0.05){
+        ctx.strokeStyle = `rgba(12, 8, 5, ${(0.45 + stress * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 1.6 + stress * 1.4;
+        const cracks = Math.min(6, Math.ceil(stress * 6));
+        for (let i = 1; i <= cracks; i++){
+          const cx = p.x + (p.w / (cracks + 1)) * i;
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, by + 2);
+          ctx.lineTo(cx + 3, by + p.h * 0.5);
+          ctx.lineTo(cx - 4, by + p.h - 1);
+          ctx.stroke();
+        }
+      }
     }
 
     for (const ld of this.ladders){
@@ -3093,6 +3137,7 @@ function render(){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
+  ctx.save();
   if (gShake > 0){
     const sx = (Math.random() - 0.5) * gShake * 12;
     const sy = (Math.random() - 0.5) * gShake * 12;
@@ -3116,6 +3161,7 @@ function render(){
   ctx.restore();
 
   if (gLevel.drawFg) gLevel.drawFg();
+  ctx.restore();
 
   drawVignette();
   drawOverlays();
@@ -3155,21 +3201,6 @@ document.getElementById('levelSelect').addEventListener('change', e => {
   if (idx <= gProgress.unlocked){
     SFX.reset();
     gWin = false;
-    gTransition.active = false;
-    loadLevel(idx);
-  } else {
-    e.target.value = String(gLevelIndex);
-  }
-});
-
-saveProgress();
-loadLevel(0);
-requestAnimationFrame(frame);
-
-})();
-</script>
-</body>
-</html>
     gTransition.active = false;
     loadLevel(idx);
   } else {
