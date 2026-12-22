@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>WiFilo v2.6.0 · Baukasten</title>
-  <!-- WiFilo Build: v2.6.0 -->
+  <title>WiFilo v2.7.0 · Baukasten</title>
+  <!-- WiFilo Build: v2.7.0 -->
   <style>
     :root {
       --bg: #050714;
@@ -309,7 +309,7 @@
   <div class="tuner" id="tuner">
     <div class="tuner-header">
       <span>WiFilo Menü &amp; Physik</span>
-      <span class="version-tag" id="menuVersionBadge">v2.6.0</span>
+      <span class="version-tag" id="menuVersionBadge">v2.7.0</span>
     </div>
 
     <div class="section-box" id="secWorld">
@@ -490,9 +490,10 @@ const T = {
   gegner: { k: 'Gefahr', w: .3, h: .06, col: '#ff4d6d', dar: 'prozedural', pr: { gegnerTyp: ['motte', 'falter', 'waechter'], speed: .1, vision: .12, reaktion: ['still', 'schleich', 'licht'], aktivAb: 'ref', alarmFolge: ['reset', 'warnung'] } },
   lichtkegel: { k: 'Gefahr', w: .1, h: .3, col: '#fde68a', dar: 'prozedural', pr: { halbwinkel: 20, schwenkAmp: 15, schwenkSpeed: 1, getarntSicher: true } },
   checkpoint: { k: 'Logik', w: .06, h: .06, col: '#4ade80', dar: 'unsichtbar', pr: { radius: .1 } },
-  baum: { k: 'Deko', w: .8, h: .8, col: '#86efac', dar: 'prozedural', pr: {} }
+  baum: { k: 'Deko', w: .8, h: .8, col: '#86efac', dar: 'prozedural', pr: {} },
+  deko: { k: 'Deko', w: .3, h: .35, col: '#c4b5fd', dar: 'objekt', pr: {} }
 };
-const DARS = ['unsichtbar', 'zustand', 'sprite', 'prozedural', 'animation'];
+const DARS = ['unsichtbar', 'zustand', 'sprite', 'prozedural', 'animation', 'objekt'];
 const NTYP = ['start', 'weg', 'interakt', 'checkpoint', 'ziel'];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -588,7 +589,7 @@ function demoModel() {
 
 // ===== Ankerpunkte & Snapping =====
 const ANCH = { plattform: [['oL', -.5, .5, 1], ['oM', 0, .5, 1], ['oR', .5, .5, 1]], luecke: [['kL', -.5, .5, 1], ['kR', .5, .5, 1]], leiter: [['oben', 0, .5, 1], ['unten', 0, -.5, 1]], laterne: [['haken', 0, .5, 0], ['fuss', 0, -.5, 1]], tor: [['tuer', 0, -.5, 1]], gegner: [['patL', -.5, 0, 0], ['patR', .5, 0, 0]], lichtkegel: [['spitze', 0, .5, 0]], ankerhaken: [['m', 0, 0, 0]], wurzelanker: [['fuss', 0, -.5, 1]], nadelanker: [['m', 0, 0, 0]], checkpoint: [['m', 0, -.5, 1]], baum: [['fuss', 0, -.4605, 1]] };
-const anchorsOf = el => (ANCH[el.typ] || []).map(([n, rx, ry, l]) => ({ n, el, x: el.x + rx * el.w, y: el.y + ry * el.h, lift: l }));
+const anchorsOf = el => (ANCH[el.typ] || []).map(([n, rx, ry, l]) => ({ n, el, x: el.x + rx * el.w, y: el.y + ry * el.h, lift: l })).concat(el.look ? [{ n: 'fuss', el, x: el.x + (el.look.ax - .5) * el.w, y: el.y + (.5 - el.look.ay) * el.h, lift: 1 }] : []);
 function snapPt(M, p, r) {
   let b = null, bd = r; M.els.forEach(el => anchorsOf(el).forEach(a => { const d = Math.hypot(a.x - p.x, a.y + (a.lift ? .028 : 0) - p.y); if (d < bd) { bd = d; b = a; } }));
   return b && { x: b.x, y: b.y + (b.lift ? .028 : 0), el: b.el, n: b.n };
@@ -1078,11 +1079,11 @@ function getBaked(cfg) {
 }
 function setTree(o, cfg) { o.tree = { cfg: { ...DEFAULT_TREE, ...cfg } }; o.h = o.h > .3 ? o.h : .8; o.w = o.h; o.darstellung = 'prozedural'; }
 // ===== UI: Editor, Vorschau, Render =====
-const VER = 'v2.6.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+const VER = 'v2.7.0', $ = id => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
 let w = 360, h = 640, dpr = 1, camX = 0, camY = 0, time = 0;
 const P = { worldHeightMul: 2, maxSpeed: .095, jumpVel: .2, jumpReach: .6, airCarry: .4, stretchMul: 2.5, fallGravityEarly: .22, fallGravityLate: 1.18, fallAccelDelay: 2, bgDim: .22, grade: .5, grain: .5, vignette: .5, fog: .3 };
 const GOFF = 90, gp = new Map(); const grif = { on: false, x: .5, y: .5, grab: null };
-let sheetOpen = false, snapOn = true, snapHint = null; const spr = {}; let spId = '';
+let sheetOpen = false, snapOn = true, snapHint = null; const spr = {}, lookImg = {}; let spId = '';
 let M = newModel(), tiles = [], mode = 'el', tool = { k: 'sel' }, sel = null, thumb = null, sim = null;
 const run = { on: false, t: 0, i: 0 }, pl = { x: .1, y: .36, rot: 0, cloak: false };
 const SAVE = 'wifilo-baukasten-v2';
@@ -1097,11 +1098,15 @@ const clampCam = () => {
 function persist() {
   try {
     const sp = {}; M.els.forEach(e => { if (e.sprite) sp[e.id] = e.sprite.url; });
-    localStorage.setItem(SAVE, JSON.stringify({ M: { ...M, els: M.els.map(e => e.sprite ? { ...e, sprite: { ...e.sprite, url: '' } } : e) }, P }));
+    const strip = e => { const c = { ...e }; if (e.sprite) c.sprite = { ...e.sprite, url: '' }; if (e.look) c.look = { ...e.look, states: Object.fromEntries(Object.entries(e.look.states).map(([k, v]) => [k, { ...v, url: '' }])) }; return c; };
+    const lk = {}; M.els.forEach(e => { if (e.look) lk[e.id] = Object.fromEntries(Object.entries(e.look.states).map(([k, v]) => [k, v.url])); });
+    localStorage.setItem(SAVE, JSON.stringify({ M: { ...M, els: M.els.map(strip) }, P }));
+    localStorage.setItem(SAVE + '-look', JSON.stringify(lk));
     localStorage.setItem(SAVE + '-spr', JSON.stringify(sp));
   } catch (e) { }
 }
-async function bindSprites() { for (const e of M.els) if (e.sprite && e.sprite.url) { const t = await loadUrl(e.sprite.url); if (t) spr[e.id] = t.img; } }
+async function bindSprites() {
+  for (const e of M.els) if (e.look) for (const [k, v] of Object.entries(e.look.states)) if (v.url) { const t = await loadUrl(v.url); if (t) lookImg[e.id + '|' + k] = t.img; } for (const e of M.els) if (e.sprite && e.sprite.url) { const t = await loadUrl(e.sprite.url); if (t) spr[e.id] = t.img; } }
 function revalidate() { sim = simulate(M, P); if (mode === 'prev') drawSheet(); }
 
 // ---- Bilder ----
@@ -1194,6 +1199,7 @@ function drawSheet() {
   const num = (k, st) => F.push([k, k, 'n', st || .01]), selc = (k, opts, lab) => F.push([k, lab || k, 's', opts]), chk = k => F.push([k, k, 'c']);
   if (sel.k === 'el') {
     num('x'); num('y'); num('w'); num('h'); num('layer', 1); selc('darstellung', DARS);
+    if (o.look) { num('look.alpha', .05); num('look.speed', .1); selc('look.blend', ['normal', 'lighter', 'screen', 'multiply']); }
     if (o.anim) num('anim.sk', .05);
     if (o.sprite) { num('sprite.ax', .05); num('sprite.ay', .05); num('sprite.sk', .05); }
     const d = T[o.typ].pr; for (const k in d) { const v = d[k]; if (Array.isArray(v)) selc('pr.' + k, v, k); else if (v === 'ref') selc('pr.' + k, refs, k); else if (typeof v === 'boolean') chk('pr.' + k); else num('pr.' + k); }
@@ -1213,6 +1219,18 @@ function drawSheet() {
     if (sel.k === 'el') M.els = M.els.filter(e => e !== o); else if (sel.k === 'node') { M.nodes = M.nodes.filter(e => e !== o); M.edges = M.edges.filter(e => e.von !== o.id && e.nach !== o.id); } else M.edges = M.edges.filter(e => e !== o);
     sel = null; persist(); revalidate(); drawSheet();
   }); ab.append(del);
+  if (sel.k === 'el') {
+    ab.append(chip(o.look ? 'Objekt tauschen' : 'Objekt einfügen', 0, async () => {
+      let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
+      if (!t || t.indexOf('wifilo-objekt') < 0) t = prompt('Objekt-JSON einfügen (im Baukasten: Für Szene exportieren)') || '';
+      try {
+        const j = JSON.parse(t); if (j.format !== 'wifilo-objekt' || !j.states) throw 0;
+        o.look = { name: j.name || '', ar: j.ar || 1, ax: j.anchor ? j.anchor.ax : .5, ay: j.anchor ? j.anchor.ay : 1, blend: j.blend || 'normal', alpha: j.alpha ?? 1, speed: 1, states: j.states };
+        o.darstellung = 'objekt'; o.h = .35; o.w = +(o.h * o.look.ar).toFixed(3); persist(); bindSprites(); drawSheet();
+      } catch (e) { if (t) $('sheet').insertAdjacentText('afterbegin', 'Kein gültiges Objekt-JSON. '); }
+    }));
+    if (o.look) ab.append(chip('Objekt weg', 0, () => { delete o.look; if (o.darstellung === 'objekt') o.darstellung = T[o.typ].dar; persist(); drawSheet(); }));
+  }
   if (sel.k === 'el' && o.typ === 'baum') {
     ab.append(chip(o.tree ? 'Baum ersetzen' : 'Baum einfügen', 0, async () => {
       let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
@@ -1271,6 +1289,16 @@ function soft(el, a) {
 }
 function drawEl(el, prev, act) {
   const x = sx(el.x), y = sy(el.y), ww = el.w * S(), hh = el.h * S(), on = act.has(el.id), pulse = .75 + .25 * Math.sin(time * 4);
+  if (el.look && el.darstellung !== 'unsichtbar') {
+    const sts = el.look.states, ks = Object.keys(sts), inter = T[el.typ] && T[el.typ].k === 'Interaktion';
+    const key = prev && inter ? (act.has(el.id) ? 'an' : (sts.aus ? 'aus' : ks[0])) : (sts.an ? 'an' : ks[0]), st = sts[key], img = lookImg[el.id + '|' + key];
+    if (img && st) {
+      const n = st.frames || 1, fw = img.naturalWidth / n, f = Math.floor(time * (st.fps || 10) * (el.look.speed || 1)) % n;
+      ctx.save(); ctx.globalCompositeOperation = el.look.blend || 'normal'; ctx.globalAlpha = (el.look.alpha ?? 1) * (prev ? 1 : .9);
+      ctx.drawImage(img, f * fw, 0, fw, img.naturalHeight, x - ww / 2, y - hh / 2, ww, hh); ctx.restore();
+    }
+    if (prev) return;
+  }
   if (el.typ === 'baum' && el.tree && (!prev || el.darstellung !== 'unsichtbar')) { const bk = getBaked(el.tree.cfg); if (bk) { ctx.save(); ctx.globalAlpha = prev ? 1 : .92; ctx.drawImage(bk, x - ww / 2, y - hh / 2, ww, hh); ctx.restore(); } if (prev) return; }
   const im = spr[el.id];
   if (im && el.sprite && (!prev || el.darstellung === 'sprite')) { const W = el.w * S() * (el.sprite.sk || 1), Hs = W * im.naturalHeight / im.naturalWidth; ctx.save(); ctx.globalAlpha = prev ? 1 : .85; ctx.drawImage(im, x - el.sprite.ax * W, y - el.sprite.ay * Hs, W, Hs); ctx.restore(); if (prev) return; }
@@ -1414,7 +1442,9 @@ $('fileJ').onchange = async e => {
 function resize() { w = innerWidth; h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); clampCam(); }
 addEventListener('resize', resize);
 (async () => {
-  try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && s.M) { M = s.M; Object.assign(P, s.P); try { const sp = JSON.parse(localStorage.getItem(SAVE + '-spr')) || {}; M.els.forEach(e => { if (e.sprite && sp[e.id]) e.sprite.url = sp[e.id]; }); } catch (e) { } bindSprites(); } else M = demoModel(); } catch (e) { M = demoModel(); }
+  try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && s.M) { M = s.M; Object.assign(P, s.P); try { const sp = JSON.parse(localStorage.getItem(SAVE + '-spr')) || {}; M.els.forEach(e => { if (e.sprite && sp[e.id]) e.sprite.url = sp[e.id]; }); } catch (e) { }
+    try { const lk = JSON.parse(localStorage.getItem(SAVE + '-look')) || {}; M.els.forEach(e => { if (e.look) for (const k in e.look.states) if (lk[e.id] && lk[e.id][k]) e.look.states[k].url = lk[e.id][k]; }); } catch (e) { }
+    bindSprites(); } else M = demoModel(); } catch (e) { M = demoModel(); }
   resize(); syncSliders(); camY = 1e9; clampCam(); 
   setMode('el'); revalidate(); let prev = performance.now();
   (function loop(n) { const dt = Math.min(.05, (n - prev) / 1000); prev = n; time += dt; stepRun(dt); render(); requestAnimationFrame(loop); })(prev);
